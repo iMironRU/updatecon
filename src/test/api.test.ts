@@ -8,7 +8,7 @@
 
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { prepare, clean, seed } from "./db.js";
+import { prepare, clean, seed, seedDate } from "./db.js";
 
 let app: Awaited<ReturnType<typeof import("../db/server.js").buildServer>>;
 const get = async (url: string) => { const r = await app.inject({ method: "GET", url }); assert.equal(r.statusCode, 200, `${url}: ${r.body.slice(0, 200)}`); return r.json(); };
@@ -26,7 +26,7 @@ test("catalog: the newest version is the highest number, not the newest date", a
   const rows = await get("/api/configs");
   const bp = rows.find((r: any) => Number(r.id) === 1);   // bigint ids arrive as strings
   assert.equal(bp.latest_version, "3.0.103.4");       // 3.0.102.9 came out later but is the LTS branch
-  assert.equal(bp.latest_date, "2026-09-01");
+  assert.equal(bp.latest_date, seedDate("2026-09-01"));
   assert.equal(bp.version_count, 4);
   assert.equal(rows.find((r: any) => Number(r.id) === 2).latest_version, "3.0.103.4");
   assert.equal(rows.find((r: any) => Number(r.id) === 4).latest_version, "5.0.2.2");   // LST only, no portal
@@ -65,7 +65,7 @@ test("chain: shortest path with sizes, dates and patches per step; editions are 
   assert.deepEqual(c.steps.map((s: any) => s.toVersion), ["3.0.101.2", "3.0.102.3", "3.0.103.4"]);
   assert.equal(c.steps[1].sizeBytes, 250_000_000);
   assert.equal(c.steps[0].sizeBytes, null);
-  assert.equal(c.steps[2].releaseDate, "2026-09-01");
+  assert.equal(c.steps[2].releaseDate, seedDate("2026-09-01"));
   assert.equal(c.steps[2].patches.length, 2);
   assert.equal(c.steps[2].patches[0].title, "EF_2");                    // newest first
   assert.equal(c.steps[2].patches[0].metadata, "ОбщийМодуль.Продажи.Провести");
@@ -142,7 +142,7 @@ test("push: a new subscription starts at the journal's end; favourites are re-se
   assert.equal((await row()).last_event_id, maxId);                  // the cursor is kept
   // A new patch appears → one event after the cursor. Delivery to the fake endpoint fails,
   // so the cursor must stay for the next run.
-  await pool.query(`INSERT INTO patches (config_id, version, uuid, title, patch_date) VALUES (1, '3.0.103.4', '33333333-3333-3333-3333-333333333333', 'EF_3', '2026-09-07')`);
+  await pool.query(`INSERT INTO patches (config_id, version, uuid, title, patch_date) VALUES (1, '3.0.103.4', '33333333-3333-3333-3333-333333333333', 'EF_3', '${seedDate('2026-09-07')}')`);
   const { recordEvents } = await import("../db/events.js");
   assert.equal((await recordEvents({ horizonDays: 365, onLog: () => {} })).patch, 1);
   const { notifyReleases } = await import("../db/push.js");
