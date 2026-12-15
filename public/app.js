@@ -315,7 +315,7 @@ async function loadVersionsForConfig(cfgId) {
       const dlIts = cfuPath ? 'https://downloads.v8.1c.ru/tmplts/' + cfuPath : '';
       const sizeBytes = m.file_size_bytes || 0;
       const lts = !!(cfg.ltsLine && (v === cfg.ltsLine || v.startsWith(cfg.ltsLine + '.')));
-      return { v, date: m.release_date || null, mb: sizeBytes ? Math.round(sizeBytes / 1024 / 1024 * 10) / 10 : 0, plat: m.min_platform || null, req: false, patches: null, dl, dlIts, lts, ...docs };
+      return { v, date: m.release_date || null, mb: sizeBytes ? Math.round(sizeBytes / 1024 / 1024 * 10) / 10 : 0, plat: m.min_platform || null, req: false, patches: null, dl, dlIts, cfuPath, lts, ...docs };
     });
     if (cfg.versions.length && !cfg.latestV) {
       cfg.latestV = cfg.versions[0].v;
@@ -1019,14 +1019,14 @@ function render_chain_steps(steps, fromV, cfg, reversed) {
           <a href="/platform?build=${encodeURIComponent(s._platUp)}">Сборки</a> · <a href="/install">Установка платформы</a></div>` : ''}
         ${is_final ? `<div class="step-actions">
           ${dl_1c ? `<a href="${dl_1c}" target="_blank" rel="noopener" class="btn btn-sm btn-secondary" title="Дистрибутив обновления на портале 1С" onclick="handle_dl(event,'${dl_1c}')">${icn_dl()} releases.1c.ru ${icn_ext()}</a>` : ''}
-          ${dl_its ? `<a href="${dl_its}" target="_blank" class="btn btn-sm btn-secondary" title="Файл .cfu с сайта обновлений (вход по логину ИТС)">${icn_dl()} downloads.v8.1c.ru ${icn_ext()}</a>` : ''}
+          ${dl_its ? `<button type="button" class="btn btn-sm btn-secondary" title="Скопировать в буфер команду curl для скачивания .cfu (в браузере файл не откроется: сервер отдаёт его только клиенту 1С)" onclick="copy_cfu_curl('${s.cfuPath}','${s.v}')">${icn_copy()} Скопировать curl</button>` : ''}
           ${s.order ? `<a href="${s.order}" target="_blank" rel="noopener" class="btn btn-sm btn-secondary" title="Инструкция 1С к этому обновлению">${icn_link()} Порядок обновления ${icn_ext()}</a>` : ''}
         </div>`
         // Intermediate steps: the same three links, but as one line of small text links —
         // six steps of buttons made 202 links in the chain.
         : `<div class="step-links-compact">
           ${dl_1c ? `<a href="${dl_1c}" target="_blank" rel="noopener" title="Дистрибутив обновления на портале 1С" onclick="handle_dl(event,'${dl_1c}')">${icn_dl()} дистрибутив</a>` : ''}
-          ${dl_its ? `<a href="${dl_its}" target="_blank" title="Файл .cfu с сайта обновлений (вход по логину ИТС)">${icn_dl()} .cfu</a>` : ''}
+          ${dl_its ? `<button type="button" class="step-link-btn" title="Скопировать команду curl для скачивания .cfu" onclick="copy_cfu_curl('${s.cfuPath}','${s.v}')">${icn_copy()} curl</button>` : ''}
           ${s.order ? `<a href="${s.order}" target="_blank" rel="noopener" title="Инструкция 1С к этому обновлению">${icn_link()} порядок</a>` : ''}
         </div>`}
         ${step_news_html(s, cfg)}
@@ -1071,6 +1071,30 @@ function toggle_chain_dir(blockId) {
   const newHtml = render_chain_steps(s.steps, s.fromV, s.cfg, !s.reversed);
   el.outerHTML = newHtml;
 }
+/* Скачать .cfu в браузере нельзя: downloads.v8.1c.ru отдаёт файл только с
+   User-Agent 1С, а браузерный (и curl без -A) получает 404 даже с верным логином.
+   Из браузера этот заголовок не подменить — он запрещённый. Поэтому копируем
+   готовую команду для терминала: одна кнопка, ничего показывать не надо. */
+function cfu_curl_cmd(cfuPath, version) {
+  const url = 'https://downloads.v8.1c.ru/tmplts/' + String(cfuPath).replace(/\\/g, '/').split('/').map(encodeURIComponent).join('/');
+  const name = String(version || '1cv8').replace(/[^0-9.]/g, '') + '.cfu';
+  return `curl -u 'ЛОГИН_ИТС:ПАРОЛЬ' -A '1C+Enterprise/8.3' -L -o '${name}' '${url}'`;
+}
+function copy_cfu_curl(cfuPath, version) {
+  const cmd = cfu_curl_cmd(cfuPath, version);
+  const done = () => { goal('download'); toast('Команда curl скопирована — осталось подставить логин и пароль ИТС'); };
+  const fallback = () => {
+    const ta = document.createElement('textarea');
+    ta.value = cmd; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (_) {}
+    ta.remove(); done();
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(cmd).then(done, fallback);
+  } else fallback();
+}
+
 function handle_dl(e, url) {
   if (!url) { e.preventDefault(); toast('Ссылка для скачивания не указана'); return; }
   goal('download');
@@ -2431,7 +2455,7 @@ function render_config(id) {
           ${ver.dl ? `<a href="${ver.dl}" target="_blank" rel="noopener" class="btn btn-sm btn-secondary" title="Дистрибутив обновления на портале 1С" onclick="handle_dl(event,'${ver.dl}')">${icn_dl()} ${ver.dl === ver.page ? 'Файлы на releases.1c.ru' : 'Обновление'}</a>` : ''}
           ${ver.full ? `<a href="${ver.full}" target="_blank" rel="noopener" class="btn btn-sm btn-secondary" title="Полный дистрибутив: установка конфигурации и создание новой базы" onclick="handle_dl(event,'${ver.full}')">${icn_dl()} Полный дистрибутив</a>` : ''}
           ${ver.tech ? `<a href="${ver.tech}" target="_blank" rel="noopener" class="btn btn-sm btn-secondary" title="Технологический дистрибутив (для разработчиков)" onclick="handle_dl(event,'${ver.tech}')">${icn_dl()} Технологический</a>` : ''}
-          ${ver.dlIts ? `<a href="${ver.dlIts}" target="_blank" class="btn btn-sm btn-secondary" title="Файл обновления .cfu — как его скачивает конфигуратор">${icn_dl()} downloads.v8.1c.ru</a>` : ''}
+          ${ver.dlIts ? `<button type="button" class="btn btn-sm btn-secondary" title="Скопировать в буфер команду curl для скачивания .cfu" onclick="copy_cfu_curl('${ver.cfuPath}','${ver.v}')">${icn_copy()} Скопировать curl</button>` : ''}
           ${ver.news ? `<a href="${ver.news}" target="_blank" rel="noopener" class="btn btn-sm btn-secondary">${icn_link()} Новое в версии</a>` : ''}
           ${ver.order ? `<a href="${ver.order}" target="_blank" rel="noopener" class="btn btn-sm btn-secondary">${icn_link()} Порядок обновления</a>` : ''}
           ${ver.page && ver.dl !== ver.page ? `<a href="${ver.page}" target="_blank" rel="noopener" class="btn btn-sm btn-secondary" title="Все файлы версии на портале 1С: переходы с других продуктов, ReadMe">${icn_link()} Все файлы</a>` : ''}
