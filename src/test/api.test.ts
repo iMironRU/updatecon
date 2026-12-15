@@ -142,7 +142,7 @@ test("push: a new subscription starts at the journal's end; favourites are re-se
   assert.equal((await row()).last_event_id, maxId);                  // the cursor is kept
   // A new patch appears → one event after the cursor. Delivery to the fake endpoint fails,
   // so the cursor must stay for the next run.
-  await pool.query(`INSERT INTO patches (config_id, version, uuid, title, patch_date) VALUES (1, '3.0.103.4', '33333333-3333-3333-3333-333333333333', 'EF_3', ${seedDate('2026-09-07')})`);
+  await pool.query(`INSERT INTO patches (config_id, version, uuid, title, patch_date) VALUES (1, '3.0.103.4', '33333333-3333-3333-3333-333333333333', 'EF_3', '${seedDate('2026-09-07')}')`);
   const { recordEvents } = await import("../db/events.js");
   assert.equal((await recordEvents({ horizonDays: 365, onLog: () => {} })).patch, 1);
   const { notifyReleases } = await import("../db/push.js");
